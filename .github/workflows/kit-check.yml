@@ -35,6 +35,10 @@ jobs:
       ref: ${{ github.event.pull_request.head.sha }}
       typecheck-script: ''
       codecov: false
+      prepare-script: ci:prepare
+      env: |
+        # checked by every script of the fixture
+        FIXTURE_VALUE=x=1 y
 
   fixture-pnpm:
     name: Fixture pnpm

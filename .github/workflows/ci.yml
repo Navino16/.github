@@ -22,6 +22,14 @@ on:
       bun-version:
         type: string
         default: latest
+      env:
+        description: KEY=VALUE lines set in every job, such as placeholder values the build validates; not for secrets
+        type: string
+        default: ''
+      prepare-script:
+        description: Script run after the install in every job, such as a code generator; empty to skip
+        type: string
+        default: ''
       lint-script:
         description: Script run by the Lint job; empty to skip
         type: string
@@ -90,6 +98,23 @@ jobs:
           echo "::error::Unsupported package-manager '$PM': use npm, pnpm or bun"
           exit 1
 
+      - &set-env
+        name: Set the environment
+        if: inputs.env != ''
+        env:
+          LINES: ${{ inputs.env }}
+        run: |
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            case "$line" in '' | '#'*) continue ;; esac
+            if ! [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+              echo "::error::env input, line $n: expected KEY=VALUE"
+              exit 1
+            fi
+            echo "$line" >>"$GITHUB_ENV"
+          done <<<"$LINES"
+
       - &setup-pnpm
         name: Setup pnpm
         if: inputs.package-manager == 'pnpm'
@@ -122,6 +147,13 @@ jobs:
             bun) bun install --frozen-lockfile ;;
           esac
 
+      - &prepare
+        name: Prepare
+        if: inputs.prepare-script != ''
+        env:
+          SCRIPT: ${{ inputs.prepare-script }}
+        run: '"$PM" run "$SCRIPT"'
+
       - name: Lint
         env:
           SCRIPT: ${{ inputs.lint-script }}
@@ -136,10 +168,12 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *set-env
       - *setup-pnpm
       - *setup-bun
       - *setup-node
       - *install
+      - *prepare
 
       - name: Build
         if: inputs.build-script != ''
@@ -164,10 +198,12 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *set-env
       - *setup-pnpm
       - *setup-bun
       - *setup-node
       - *install
+      - *prepare
 
       - name: Test
         env:
@@ -202,10 +238,12 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *set-env
       - *setup-pnpm
       - *setup-bun
       - *setup-node
       - *install
+      - *prepare
 
       - name: Install Playwright browsers
         run: |

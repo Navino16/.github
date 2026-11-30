@@ -5,7 +5,7 @@ on:
   push:
     branches: [develop]
     paths:
-      - '.github/workflows/labels.yml'
+      - ".github/workflows/labels.yml"
 
 permissions:
   issues: write

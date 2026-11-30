@@ -15,6 +15,12 @@ out="$(bash "$SCRIPT" --dry-run owner/repo 2>&1)" || fail "dry-run exits 0"
 out="$(bash "$SCRIPT" --dry-run --e2e owner/repo 2>&1)"
 [ "$(contexts <<<"$out")" = "CodeQL ci / Build ci / E2E ci / Lint ci / Test " ] && pass "--e2e requires ci / E2E" || fail "--e2e checks: $(contexts <<<"$out")"
 
+out="$(bash "$SCRIPT" --dry-run --check Integration --check E2E --check Integration owner/repo 2>&1)"
+[ "$(contexts <<<"$out")" = "CodeQL E2E Integration ci / Build ci / Lint ci / Test " ] && pass "--check adds repository checks once" || fail "--check checks: $(contexts <<<"$out")"
+
+bash "$SCRIPT" --dry-run --check owner/repo >/dev/null 2>&1
+[ "$?" -eq 2 ] && pass "--check without a name exits 2" || fail "--check without a name did not exit 2"
+
 bash "$SCRIPT" --dry-run --nope owner/repo >/dev/null 2>&1
 [ "$?" -eq 2 ] && pass "unknown option exits 2" || fail "unknown option did not exit 2"
 

@@ -34,6 +34,8 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 | `ref` | event commit | Ref to check out |
 | `node-version-file` | `.nvmrc` | Node is not set up when the file is missing |
 | `bun-version` | `latest` | |
+| `env` | empty | `KEY=VALUE` lines set in every job, such as placeholder values the build validates (`APP_URL`, `AUTH_SECRET`). Not for secrets: the caller's `env:` does not reach a reusable workflow, and these values show in the workflow file |
+| `prepare-script` | empty | Script run after the install in every job, such as `prisma generate`; an empty string skips it |
 | `lint-script`, `typecheck-script`, `build-script`, `test-script` | `lint`, `typecheck`, `build`, `test:coverage` | An empty string skips the step |
 | `e2e`, `e2e-script` | `false`, `test:e2e` | |
 | `codecov` | `true` | Uploads only when the `CODECOV_TOKEN` secret exists |
@@ -53,12 +55,12 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 In the repository, on a branch from `develop`:
 
 1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.2.2"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
-2. Copy the workflows of `templates/workflows/` into `.github/workflows/` and remove the ones they replace. Adjust the inputs to the repository (package manager, scripts, `e2e`, `arm64`…). A repository without a Docker image skips `build.yml`; a repository whose default branch is not `develop` adapts the branches.
+2. Copy the workflows of `templates/workflows/` into `.github/workflows/` and remove the ones they replace. Adjust the inputs to the repository (package manager, scripts, `env`, `prepare-script`, `e2e`, `arm64`…). Jobs the kit does not cover, such as integration tests against a database, stay as jobs of the repository's own `ci.yml`, next to the call to the kit. The templates and the block are formatted with Biome and also pass Prettier. A repository without a Docker image skips `build.yml`; a repository whose default branch is not `develop` adapts the branches.
 3. Delete `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md`, unless the repository has a real need of its own: a single template of its own disables every default issue template.
 4. Copy `claude-block.md` to `.github/repo-kit.md`, and in `CLAUDE.md` replace what it covers (git workflow, commit rules) with the line `@.github/repo-kit.md`, which imports it. When `CLAUDE.md` is not in git, add the line to the local copy: `.github/repo-kit.md` is versioned either way.
 5. Codecov: the targets, precision and comment layout live in the Codecov global YAML of the account, not in this repository. The account is on Codecov's free Developer plan, which only posts `codecov/patch`: there is no `codecov/project` status or project coverage in the comment, so `codecov/project` cannot be a required check. Keep a `codecov.yml` only for the repository's own exceptions, and repeat the global entries of any list it extends (`ignore`): Codecov merges the repository YAML into the global one key by key, but does not document whether lists are merged or replaced.
 6. Align the repository settings: `scripts/apply-settings.sh --dry-run Navino16/<repo>` lists the drift, the same command without `--dry-run` applies it (`--default-branch NAME` when the default branch is not `main`). Check first that the repository's own workflows declare their `permissions:`, since the default token becomes read-only. The Actions right to create and approve pull requests is left as it is.
-7. After the pull request's checks pass, apply the shared ruleset from a clone of the kit: `scripts/apply-ruleset.sh [--e2e] Navino16/<repo>` (`--dry-run` prints it). It creates or replaces the `Main/Develop` ruleset: protected `main` and `develop`, squash-only pull requests with one approval and resolved conversations, required checks up to date with the target branch: `ci / Lint`, `ci / Build`, `ci / Test` (plus `ci / E2E` with `--e2e`) and CodeQL, Renovate allowed to bypass. A private repository cannot have rulesets without GitHub Pro.
+7. After the pull request's checks pass, apply the shared ruleset from a clone of the kit: `scripts/apply-ruleset.sh [--e2e] [--check NAME]... Navino16/<repo>` (`--dry-run` prints it); `--check` requires a job of the repository's own workflows, such as `Integration`. It creates or replaces the `Main/Develop` ruleset: protected `main` and `develop`, squash-only pull requests with one approval and resolved conversations, required checks up to date with the target branch: `ci / Lint`, `ci / Build`, `ci / Test` (plus `ci / E2E` with `--e2e` and each `--check`) and CodeQL, Renovate allowed to bypass. A private repository cannot have rulesets without GitHub Pro.
 8. Once merged, check that the `Labels` workflow ran and that the Dependency Dashboard shows no configuration error.
 
 The Renovate bypass of the ruleset must be `always` (not `pull_request`), and the repository should only allow squash merges: Renovate then merges the grouped patch, digest and pin updates on its own.
@@ -69,7 +71,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 - the block: `.github/repo-kit.md` against `claude-block.md`, and its import in `CLAUDE.md`;
 - the caller workflows against `templates/workflows/`, leaving aside the kit references Renovate moves;
-- the ruleset and the settings, as `apply-ruleset.sh` and `apply-settings.sh` would change them.
+- the ruleset and the settings, as `apply-ruleset.sh` and `apply-settings.sh` would change them; required checks beyond the kit's are the repository's own and are kept.
 
 The block and the workflows are read at the last release tag (`VERSION`), so unreleased changes of `develop` never reach a repository; `--kit-ref worktree` compares with the checkout instead.
 
