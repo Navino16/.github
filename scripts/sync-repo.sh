@@ -152,7 +152,7 @@ sync_workflows() {
 }
 
 sync_ruleset() {
-  local list id existing="" desired e2e=() diff_out
+  local list id existing="" desired check kept=() extra=() diff_out
   if ! list="$(gh api "repos/$repo/rulesets" 2>/dev/null)"; then
     echo "  ruleset: unavailable (a private repository needs GitHub Pro)"
     return 0
@@ -160,23 +160,31 @@ sync_ruleset() {
   id="$(jq -r --arg name "$ruleset_name" '.[] | select(.name == $name) | .id' <<<"$list")"
   if [ -n "$id" ]; then
     existing="$(gh api "repos/$repo/rulesets/$id")"
-    jq -e '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | index("ci / E2E")' \
-      <<<"$existing" >/dev/null && e2e=(--e2e)
+    # Required checks beyond the kit's belong to the repository (ci / E2E, its own jobs) and are kept.
+    while IFS= read -r check; do
+      [ -n "$check" ] || continue
+      kept+=("$check")
+      extra+=(--check "$check")
+    done < <(jq -r --slurpfile kit rulesets/main-develop.json '
+      ([$kit[0].rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]) as $base
+      | .rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context
+      | select(. as $c | $base | index($c) | not)' <<<"$existing")
   fi
-  desired="$(scripts/apply-ruleset.sh --dry-run "${e2e[@]}" "$repo")"
+  desired="$(scripts/apply-ruleset.sh --dry-run "${extra[@]}" "$repo")"
   if [ -z "$existing" ]; then
     echo "  ruleset: $ruleset_name missing"
   elif diff_out="$(diff -u --label kit --label "$repo" \
     <(jq -S --argjson want "$desired" "$normalize" <<<"$desired") \
     <(jq -S --argjson want "$desired" "$normalize" <<<"$existing"))"; then
-    echo "  ruleset: matches${e2e:+ (with ci / E2E)}"
+    local IFS=,
+    echo "  ruleset: matches${kept[*]:+ (repository checks kept: ${kept[*]})}"
     return 0
   else
     echo "  ruleset: differs"
     sed 's/^/    /' <<<"$diff_out"
   fi
   if applies ruleset; then
-    scripts/apply-ruleset.sh "${e2e[@]}" "$repo" | sed 's/^/  ruleset: /'
+    scripts/apply-ruleset.sh "${extra[@]}" "$repo" | sed 's/^/  ruleset: /'
   fi
 }
 

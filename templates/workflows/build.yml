@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [develop]
-    tags: ['*']
+    tags: ["*"]
     paths-ignore:
-      - '**.md'
+      - "**.md"
 
 concurrency:
   group: build-${{ github.ref }}

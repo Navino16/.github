@@ -97,9 +97,9 @@ lacks "$(cat "$FAKE_GH_LOG")" "git/refs" "--apply ruleset,settings leaves the bl
 
 conforming "$TMP/e2e"
 jq '.rules |= map(if .type == "required_status_checks"
-  then .parameters.required_status_checks += [{context: "ci / E2E", integration_id: 15368}] else . end)' \
+  then .parameters.required_status_checks += [{context: "ci / E2E", integration_id: 15368}, {context: "Integration", integration_id: 15368}] else . end)' \
   "$TMP/e2e/rulesets_7.json" >"$TMP/r" && mv "$TMP/r" "$TMP/e2e/rulesets_7.json"
-has "$(run "$TMP/e2e" owner/repo)" "ruleset: matches (with ci / E2E)" "E2E check kept"
+has "$(run "$TMP/e2e" owner/repo)" "ruleset: matches (repository checks kept: ci / E2E,Integration)" "repository checks kept"
 
 conforming "$TMP/private"
 rm "$TMP/private/rulesets.json" "$TMP/private/contents_CLAUDE.md.json"
