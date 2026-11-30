@@ -17,7 +17,7 @@ This repository is the shared kit of Navino16's personal repositories (see `READ
 - `claude-block.md` and the block below must stay identical; `scripts/check.sh` enforces it.
 - Release process: see "Releasing the kit" in `README.md`. Plans live in `docs/plans/`.
 
-<!-- repo-kit:start 1.3.0 -->
+<!-- repo-kit:start 1.3.1 -->
 
 ## Shared conventions (Navino16/.github)
 
