@@ -52,7 +52,7 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 
 In the repository, on a branch from `develop`:
 
-1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.2.2"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them).
+1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.2.2"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
 2. Copy the workflows of `templates/workflows/` into `.github/workflows/` and remove the ones they replace. Adjust the inputs to the repository (package manager, scripts, `e2e`, `arm64`…). A repository without a Docker image skips `build.yml`; a repository whose default branch is not `develop` adapts the branches.
 3. Delete `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md`, unless the repository has a real need of its own: a single template of its own disables every default issue template.
 4. Copy `claude-block.md` to `.github/repo-kit.md`, and in `CLAUDE.md` replace what it covers (git workflow, commit rules) with the line `@.github/repo-kit.md`, which imports it. When `CLAUDE.md` is not in git, add the line to the local copy: `.github/repo-kit.md` is versioned either way.
@@ -65,11 +65,13 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 ## Keeping repositories in sync
 
-`scripts/sync-repo.sh <owner/repo>...`, run from `main` after a kit release, reports for each repository:
+`scripts/sync-repo.sh <owner/repo>...`, run after a kit release from any branch, reports for each repository:
 
 - the block: `.github/repo-kit.md` against `claude-block.md`, and its import in `CLAUDE.md`;
 - the caller workflows against `templates/workflows/`, leaving aside the kit references Renovate moves;
 - the ruleset and the settings, as `apply-ruleset.sh` and `apply-settings.sh` would change them.
+
+The block and the workflows are read at the last release tag (`VERSION`), so unreleased changes of `develop` never reach a repository; `--kit-ref worktree` compares with the checkout instead.
 
 It writes nothing unless `--apply` names the parts to fix, such as `--apply block,settings`. `block` pushes `fix/repo-kit-X.Y.Z` and opens a pull request to `develop`, which also swaps a block pasted in `CLAUDE.md` for the import; `ruleset` and `settings` run the two scripts. Caller workflows are never rewritten: each repository sets its own inputs in them.
 
