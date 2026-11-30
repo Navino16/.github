@@ -10,7 +10,7 @@ export PATH="$PWD/tests/fake-gh:$PATH" FAKE_GH_LOG="$TMP/log"
 failures=0
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 pass() { echo "ok: $1"; }
-run() { : >"$FAKE_GH_LOG"; FAKE_GH_DIR="$1" bash "$SCRIPT" "${@:2}" 2>&1; }
+run() { : >"$FAKE_GH_LOG"; FAKE_GH_DIR="$1" bash "$SCRIPT" --kit-ref worktree "${@:2}" 2>&1; }
 has() { grep -qF -- "$2" <<<"$1" && pass "$3" || fail "$3: $1"; }
 lacks() { ! grep -qF -- "$2" <<<"$1" && pass "$3" || fail "$3: $1"; }
 written() { grep -F "$1" "$FAKE_GH_LOG" || true; }
@@ -97,15 +97,23 @@ lacks "$(cat "$FAKE_GH_LOG")" "git/refs" "--apply ruleset,settings leaves the bl
 
 conforming "$TMP/e2e"
 jq '.rules |= map(if .type == "required_status_checks"
-  then .parameters.required_status_checks += [{context: "ci / E2E", integration_id: 15368}] else . end)' \
+  then .parameters.required_status_checks += [{context: "ci / E2E", integration_id: 15368}, {context: "Integration", integration_id: 15368}] else . end)' \
   "$TMP/e2e/rulesets_7.json" >"$TMP/r" && mv "$TMP/r" "$TMP/e2e/rulesets_7.json"
-has "$(run "$TMP/e2e" owner/repo)" "ruleset: matches (with ci / E2E)" "E2E check kept"
+has "$(run "$TMP/e2e" owner/repo)" "ruleset: matches (repository checks kept: ci / E2E,Integration)" "repository checks kept"
 
 conforming "$TMP/private"
 rm "$TMP/private/rulesets.json" "$TMP/private/contents_CLAUDE.md.json"
 out="$(run "$TMP/private" owner/repo)"
 has "$out" "ruleset: unavailable" "private repository without rulesets"
 has "$out" "CLAUDE.md: not in git" "CLAUDE.md outside git"
+
+conforming "$TMP/head"
+git show HEAD:claude-block.md >"$TMP/head-block.md"
+serve "$TMP/head" .github/repo-kit.md "$TMP/head-block.md"
+: >"$FAKE_GH_LOG"
+has "$(FAKE_GH_DIR="$TMP/head" bash "$SCRIPT" --kit-ref HEAD owner/repo 2>&1)" "block: up to date" "--kit-ref reads the kit from git"
+FAKE_GH_DIR="$TMP/ok" bash "$SCRIPT" --kit-ref no-such-ref owner/repo >/dev/null 2>&1
+[ "$?" -eq 2 ] && pass "unknown kit ref exits 2" || fail "unknown kit ref did not exit 2"
 
 mkdir -p "$TMP/nodevelop"
 out="$(run "$TMP/nodevelop" owner/repo)"

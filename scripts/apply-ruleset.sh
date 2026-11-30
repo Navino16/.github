@@ -1,31 +1,33 @@
 #!/usr/bin/env bash
-# Usage: scripts/apply-ruleset.sh [--dry-run] [--e2e] <owner/repo>
+# Usage: scripts/apply-ruleset.sh [--dry-run] [--e2e] [--check NAME]... <owner/repo>
 # Creates or updates the repository's ruleset from rulesets/main-develop.json (matched by name).
+# --check adds a required check of the repository's own GitHub Actions jobs, such as Integration.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { echo "usage: $0 [--dry-run] [--e2e] <owner/repo>" >&2; exit 2; }
+usage() { echo "usage: $0 [--dry-run] [--e2e] [--check NAME]... <owner/repo>" >&2; exit 2; }
 
 dry_run=false
-e2e=false
+checks=()
 repo=""
-for arg in "$@"; do
-  case "$arg" in
-    --dry-run) dry_run=true ;;
-    --e2e) e2e=true ;;
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) dry_run=true; shift ;;
+    --e2e) checks+=("ci / E2E"); shift ;;
+    --check) [ "$#" -ge 2 ] && [ -n "$2" ] || usage; checks+=("$2"); shift 2 ;;
     -*) usage ;;
-    *) [ -z "$repo" ] || usage; repo="$arg" ;;
+    *) [ -z "$repo" ] || usage; repo="$1"; shift ;;
   esac
 done
 [ -n "$repo" ] || usage
 
-ruleset="$(jq --argjson e2e "$e2e" '
-  if $e2e then
-    .rules |= map(if .type == "required_status_checks"
-      then .parameters.required_status_checks += [{context: "ci / E2E", integration_id: 15368}]
-      else . end)
-  else . end
-' rulesets/main-develop.json)"
+# 15368 is the GitHub Actions app, which publishes the checks of workflow jobs.
+ruleset="$(jq '
+  .rules |= map(if .type == "required_status_checks"
+    then .parameters.required_status_checks += ([$ARGS.positional[] | {context: ., integration_id: 15368}])
+      | .parameters.required_status_checks |= unique_by(.context)
+    else . end)
+' --args "${checks[@]}" <rulesets/main-develop.json)"
 
 if $dry_run; then
   echo "$ruleset"

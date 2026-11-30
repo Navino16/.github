@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "echo lint ok",
-    "build": "echo build ok",
-    "test:coverage": "mkdir -p .reports/coverage && echo '<coverage/>' > .reports/coverage/cobertura-coverage.xml && echo '<testsuites/>' > .reports/junit.xml"
+    "ci:prepare": "echo prepared > .prepared",
+    "lint": "test -f .prepared && test \"$FIXTURE_VALUE\" = 'x=1 y' && echo lint ok",
+    "build": "test -f .prepared && test \"$FIXTURE_VALUE\" = 'x=1 y' && echo build ok",
+    "test:coverage": "test -f .prepared && test \"$FIXTURE_VALUE\" = 'x=1 y' && mkdir -p .reports/coverage && echo '<coverage/>' > .reports/coverage/cobertura-coverage.xml && echo '<testsuites/>' > .reports/junit.xml"
   }
 }

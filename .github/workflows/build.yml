@@ -178,6 +178,7 @@ jobs:
                 { "title": "## 🚀 Features", "labels": ["enhancement"] },
                 { "title": "## 🐛 Bug Fixes", "labels": ["bug"] },
                 { "title": "## 🔒 Security", "labels": ["security"] },
+                { "title": "## 🏗️ Infrastructure", "labels": ["infra"] },
                 { "title": "## 📚 Documentation", "labels": ["documentation"] },
                 { "title": "## 📦 Dependencies", "labels": ["dependencies"] }
               ],

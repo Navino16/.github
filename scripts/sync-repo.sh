@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Usage: scripts/sync-repo.sh [--dry-run] [--apply block,ruleset,settings] <owner/repo>...
+# Usage: scripts/sync-repo.sh [--dry-run] [--apply block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>...
 # Reports how each repository drifts from the kit; nothing is written unless --apply names the part.
+# The block and the caller workflows come from the last release tag (VERSION), whatever the checked out branch.
 # Caller workflows are only reported: each repository sets its own inputs in them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { echo "usage: $0 [--dry-run] [--apply block,ruleset,settings] <owner/repo>..." >&2; exit 2; }
+usage() { echo "usage: $0 [--dry-run] [--apply block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>..." >&2; exit 2; }
 
 apply=""
+kit_ref="$(cat VERSION)"
 repos=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) shift ;;
     --apply) [ "$#" -ge 2 ] || usage; apply="$2"; shift 2 ;;
+    --kit-ref) [ "$#" -ge 2 ] || usage; kit_ref="$2"; shift 2 ;;
     -*) usage ;;
     *) repos+=("$1"); shift ;;
   esac
@@ -27,8 +30,24 @@ version="$(cat VERSION)"
 block_path=.github/repo-kit.md
 import_line="@$block_path"
 ruleset_name="$(jq -r .name rulesets/main-develop.json)"
-git describe --exact-match --tags HEAD >/dev/null 2>&1 \
-  || echo "warning: this checkout is not a release tag; run from main to compare with $version" >&2
+
+if [ "$kit_ref" = worktree ]; then
+  kit_file() { cat "$1"; }
+  templates() { ls templates/workflows/*.yml; }
+else
+  git rev-parse --verify --quiet "$kit_ref^{commit}" >/dev/null \
+    || { echo "error: $kit_ref not found; run git fetch --tags, or pass --kit-ref" >&2; exit 2; }
+  kit_file() { git show "$kit_ref:$1"; }
+  templates() { git ls-tree --name-only "$kit_ref" templates/workflows/ | grep '\.yml$'; }
+  # apply-ruleset.sh and apply-settings.sh read this checkout, not the tag.
+  if ! git diff --quiet "$kit_ref" -- rulesets settings; then
+    echo "warning: rulesets/ or settings/ differ from $kit_ref; the ruleset and settings are compared with this checkout" >&2
+    if applies ruleset || applies settings; then
+      echo "error: --apply ruleset or settings would apply what $kit_ref does not hold" >&2
+      exit 2
+    fi
+  fi
+fi
 
 # Compares a ruleset with the kit's on the fields the kit sets: GitHub adds ids, links and default parameters.
 normalize='
@@ -52,7 +71,7 @@ put_file() { # branch, path, content, message, sha of the file on develop or emp
 sync_block() {
   local block_json="" claude_json="" current="" claude="" new_claude="" drift=false
   local kit_block
-  kit_block="$(cat claude-block.md)"
+  kit_block="$(kit_file claude-block.md)"
   if block_json="$(contents "$block_path")"; then
     current="$(decode <<<"$block_json")"
     if [ "$current" = "$kit_block" ]; then
@@ -112,14 +131,14 @@ sync_block() {
 
 sync_workflows() {
   local template name json current refs diff_out
-  for template in templates/workflows/*.yml; do
+  for template in $(templates); do
     name="$(basename "$template")"
     if json="$(contents ".github/workflows/$name")"; then
       current="$(decode <<<"$json")"
       # Renovate moves the kit references: only the rest of the file is compared.
       refs="$(grep -oE 'Navino16/\.github[^@[:space:]]*@[0-9]+\.[0-9]+\.[0-9]+' <<<"$current" | sed 's/.*@//' | sort -u | paste -sd, || true)"
       case "$refs" in "" | "$version") refs="" ;; *) refs=" (references the kit at $refs)" ;; esac
-      if diff_out="$(diff -u --label "kit/$name" --label "$repo/$name" "$template" \
+      if diff_out="$(diff -u --label "kit/$name" --label "$repo/$name" <(kit_file "$template") \
         <(sed -E "s#(Navino16/\.github[^@[:space:]]*)@[0-9]+\.[0-9]+\.[0-9]+#\1@$version#g" <<<"$current"))"; then
         echo "  workflows/$name: matches the template$refs"
       else
@@ -133,7 +152,7 @@ sync_workflows() {
 }
 
 sync_ruleset() {
-  local list id existing="" desired e2e=() diff_out
+  local list id existing="" desired check kept=() extra=() diff_out
   if ! list="$(gh api "repos/$repo/rulesets" 2>/dev/null)"; then
     echo "  ruleset: unavailable (a private repository needs GitHub Pro)"
     return 0
@@ -141,23 +160,31 @@ sync_ruleset() {
   id="$(jq -r --arg name "$ruleset_name" '.[] | select(.name == $name) | .id' <<<"$list")"
   if [ -n "$id" ]; then
     existing="$(gh api "repos/$repo/rulesets/$id")"
-    jq -e '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | index("ci / E2E")' \
-      <<<"$existing" >/dev/null && e2e=(--e2e)
+    # Required checks beyond the kit's belong to the repository (ci / E2E, its own jobs) and are kept.
+    while IFS= read -r check; do
+      [ -n "$check" ] || continue
+      kept+=("$check")
+      extra+=(--check "$check")
+    done < <(jq -r --slurpfile kit rulesets/main-develop.json '
+      ([$kit[0].rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]) as $base
+      | .rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context
+      | select(. as $c | $base | index($c) | not)' <<<"$existing")
   fi
-  desired="$(scripts/apply-ruleset.sh --dry-run "${e2e[@]}" "$repo")"
+  desired="$(scripts/apply-ruleset.sh --dry-run "${extra[@]}" "$repo")"
   if [ -z "$existing" ]; then
     echo "  ruleset: $ruleset_name missing"
   elif diff_out="$(diff -u --label kit --label "$repo" \
     <(jq -S --argjson want "$desired" "$normalize" <<<"$desired") \
     <(jq -S --argjson want "$desired" "$normalize" <<<"$existing"))"; then
-    echo "  ruleset: matches${e2e:+ (with ci / E2E)}"
+    local IFS=,
+    echo "  ruleset: matches${kept[*]:+ (repository checks kept: ${kept[*]})}"
     return 0
   else
     echo "  ruleset: differs"
     sed 's/^/    /' <<<"$diff_out"
   fi
   if applies ruleset; then
-    scripts/apply-ruleset.sh "${e2e[@]}" "$repo" | sed 's/^/  ruleset: /'
+    scripts/apply-ruleset.sh "${extra[@]}" "$repo" | sed 's/^/  ruleset: /'
   fi
 }
 

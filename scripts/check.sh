@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 RENOVATE_VERSION=44.262.2
 ACTIONLINT_VERSION=1.7.12
+BIOME_VERSION=2.6.9
 
 step() { printf '\n== %s\n' "$1"; }
 
@@ -24,6 +25,9 @@ tests/apply-ruleset.test.sh
 
 step "Repository sync"
 tests/sync-repo.test.sh
+
+step "Format of the files repositories copy (Biome)"
+npx --yes "@biomejs/biome@${BIOME_VERSION}" format templates/workflows claude-block.md
 
 step "Workflows (actionlint)"
 docker run --rm -v "$PWD:/repo" -w /repo "rhysd/actionlint:${ACTIONLINT_VERSION}" -color .github/workflows/*.yml templates/workflows/*.yml
