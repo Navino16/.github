@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Usage: scripts/sync-repo.sh [--dry-run] [--apply block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>...
+# Usage: scripts/sync-repo.sh [--dry-run] [--apply labels,block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>...
 # Reports how each repository drifts from the kit; nothing is written unless --apply names the part.
 # The block and the caller workflows come from the last release tag (VERSION), whatever the checked out branch.
 # Caller workflows are only reported: each repository sets its own inputs in them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { echo "usage: $0 [--dry-run] [--apply block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>..." >&2; exit 2; }
+usage() { echo "usage: $0 [--dry-run] [--apply labels,block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>..." >&2; exit 2; }
 
 apply=""
 kit_ref="$(cat VERSION)"
@@ -22,7 +22,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ "${#repos[@]}" -gt 0 ] || usage
 for part in ${apply//,/ }; do
-  case "$part" in block | ruleset | settings) ;; *) usage ;; esac
+  case "$part" in labels | block | ruleset | settings) ;; *) usage ;; esac
 done
 applies() { [[ ",$apply," == *",$1,"* ]]; }
 
@@ -66,6 +66,31 @@ put_file() { # branch, path, content, message, sha of the file on develop or emp
   jq -n --arg branch "$1" --arg content "$(printf '%s\n' "$3" | base64 -w0)" --arg message "$4" --arg sha "$5" \
     '{branch: $branch, content: $content, message: $message} + (if $sha != "" then {sha: $sha} else {} end)' \
     | gh api -X PUT "repos/$repo/contents/$2" --input - >/dev/null
+}
+
+sync_labels() {
+  local kit_labels current missing
+  kit_labels="$(mktemp)"
+  kit_file labels.json >"$kit_labels"
+  current="$(gh api "repos/$repo/labels?per_page=100")"
+  missing="$(jq -r --slurpfile kit "$kit_labels" '
+    (map({key: (.name | ascii_downcase), value: .}) | from_entries) as $have
+    | $kit[0][] | . as $want | $have[.name | ascii_downcase] as $got
+    | if $got == null then "\(.name) (missing)"
+      elif ($got.color | ascii_downcase) != ($want.color | ascii_downcase) or ($got.description // "") != ($want.description // "")
+      then "\(.name) (color or description)"
+      else empty end' <<<"$current")"
+  if [ -z "$missing" ]; then
+    echo "  labels: match"
+  else
+    echo "  labels: differ"
+    sed 's/^/    /' <<<"$missing"
+    if applies labels; then
+      actions/sync-labels/sync-labels.sh "$kit_labels" "$repo" >/dev/null
+      echo "  labels: synced"
+    fi
+  fi
+  rm -f "$kit_labels"
 }
 
 sync_block() {
@@ -212,7 +237,7 @@ for repo in "${repos[@]}"; do
   fi
   # A subshell on either side of || would run without errexit.
   set +e
-  (set -e; sync_block; sync_workflows; sync_ruleset; sync_settings)
+  (set -e; sync_labels; sync_block; sync_workflows; sync_ruleset; sync_settings)
   status=$?
   set -e
   [ "$status" -eq 0 ] || { echo "  error: $repo stopped on a failure" >&2; failed=1; }

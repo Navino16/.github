@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Stand-in for `gh api` in tests: reads come from $FAKE_GH_DIR, writes are appended to $FAKE_GH_LOG.
+# Stand-in for `gh api` and `gh label` in tests: reads come from $FAKE_GH_DIR, writes are appended to $FAKE_GH_LOG.
 # A write answers with $FAKE_GH_DIR/<METHOD>_<endpoint>.json if present, and fails if fail_<METHOD>_<endpoint> exists.
 set -euo pipefail
-[ "$1" = api ] || { echo "fake gh: only 'api' is supported" >&2; exit 2; }
+if [ "$1" = label ]; then
+  echo "LABEL $*" >>"$FAKE_GH_LOG"
+  exit 0
+fi
+[ "$1" = api ] || { echo "fake gh: only 'api' and 'label' are supported" >&2; exit 2; }
 shift
 method=GET
 path=""

@@ -24,6 +24,7 @@ serve() { # dir, repository path, local file
 conforming() { # dir: a repository in line with the kit
   settings_fixture "$1" public
   echo '{"object": {"sha": "develop-sha"}}' >"$1/git_ref_heads_develop.json"
+  jq 'map(. + {color: (.color | ascii_upcase), id: 1})' labels.json >"$1/labels.json"
   serve "$1" .github/repo-kit.md claude-block.md
   printf '# Project\n\n@.github/repo-kit.md\n' >"$TMP/claude-ok.md"
   serve "$1" CLAUDE.md "$TMP/claude-ok.md"
@@ -42,6 +43,7 @@ has "$out" "block: up to date" "block up to date"
 has "$out" "CLAUDE.md: imports .github/repo-kit.md" "import found"
 lacks "$out" "differs" "workflows and ruleset match, ignoring the fields GitHub adds"
 has "$out" "settings: match" "settings match"
+has "$out" "labels: match" "labels match, whatever the case of the color"
 [ ! -s "$FAKE_GH_LOG" ] && pass "conforming repository: no write" || fail "wrote: $(cat "$FAKE_GH_LOG")"
 
 conforming "$TMP/drift"
@@ -56,6 +58,7 @@ serve "$TMP/drift" .github/workflows/close-issues.yml "$TMP/close-issues.yml"
 rm "$TMP/drift/contents_.github_workflows_scheduled.yml.json"
 jq '.bypass_actors[0].bypass_mode = "pull_request"' "$TMP/drift/rulesets_7.json" >"$TMP/r" && mv "$TMP/r" "$TMP/drift/rulesets_7.json"
 jq '.allow_merge_commit = true' "$TMP/drift/repo.json" >"$TMP/r" && mv "$TMP/r" "$TMP/drift/repo.json"
+jq 'map(select(.name != "agent-log") | if .name == "bug" then .color = "000000" else . end)' "$TMP/drift/labels.json" >"$TMP/r" && mv "$TMP/r" "$TMP/drift/labels.json"
 
 for flags in "" "--dry-run"; do
   out="$(run "$TMP/drift" $flags owner/repo)"
@@ -69,6 +72,8 @@ has "$out" "+# local change" "workflow diff shown"
 has "$out" "workflows/scheduled.yml: missing" "missing workflow"
 has "$out" "ruleset: differs" "ruleset drift"
 has "$out" "allow_merge_commit: true -> false" "settings drift"
+has "$out" "agent-log (missing)" "missing label"
+has "$out" "bug (color or description)" "changed label"
 
 out="$(run "$TMP/drift" --apply block owner/repo)" || fail "--apply block exits 0"
 branch="fix/repo-kit-$(cat VERSION)"
@@ -94,6 +99,12 @@ out="$(run "$TMP/drift" --apply ruleset,settings owner/repo)" || fail "--apply r
 has "$(written 'PUT rulesets/7')" '"bypass_mode":"always"' "ruleset applied"
 has "$(written 'PATCH repo')" '"allow_merge_commit":false' "settings applied"
 lacks "$(cat "$FAKE_GH_LOG")" "git/refs" "--apply ruleset,settings leaves the block"
+lacks "$(cat "$FAKE_GH_LOG")" "LABEL" "--apply ruleset,settings leaves the labels"
+
+out="$(run "$TMP/drift" --apply labels owner/repo)" || fail "--apply labels exits 0"
+[ "$(grep -c '^LABEL label create' "$FAKE_GH_LOG")" -eq "$(jq length labels.json)" ] && pass "every kit label synced" || fail "labels: $(cat "$FAKE_GH_LOG")"
+has "$(cat "$FAKE_GH_LOG")" "LABEL label create agent-log" "missing label created"
+lacks "$(cat "$FAKE_GH_LOG")" "git/refs" "--apply labels leaves the block"
 
 conforming "$TMP/e2e"
 jq '.rules |= map(if .type == "required_status_checks"
