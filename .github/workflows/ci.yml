@@ -54,7 +54,7 @@ on:
         type: string
         default: test:e2e
       codecov:
-        description: Upload coverage and test results to Codecov when CODECOV_TOKEN is set
+        description: Upload coverage and test results to Codecov, with CODECOV_TOKEN when set (a public repository may upload without it)
         type: boolean
         default: true
       coverage-files:
@@ -211,7 +211,7 @@ jobs:
         run: '"$PM" run "$SCRIPT"'
 
       - name: Upload coverage reports to Codecov
-        if: inputs.codecov && env.CODECOV_TOKEN != ''
+        if: inputs.codecov
         uses: codecov/codecov-action@v7
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -220,7 +220,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Upload test results to Codecov
-        if: ${{ !cancelled() && inputs.codecov && env.CODECOV_TOKEN != '' }}
+        if: ${{ !cancelled() && inputs.codecov }}
         uses: codecov/codecov-action@v7
         with:
           token: ${{ env.CODECOV_TOKEN }}
