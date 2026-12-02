@@ -16,7 +16,7 @@ on:
         type: string
         default: ''
       node-version-file:
-        description: Node version file, relative to working-directory; Node is not set up when it is missing
+        description: Node version file, relative to working-directory; required with npm and pnpm, with bun Node is not set up when it is missing
         type: string
         default: .nvmrc
       bun-version:
@@ -98,6 +98,15 @@ jobs:
           echo "::error::Unsupported package-manager '$PM': use npm, pnpm or bun"
           exit 1
 
+      - &check-node-version-file
+        name: Check the Node version file
+        if: inputs.package-manager != 'bun' && hashFiles(format('{0}/{1}', inputs.working-directory, inputs.node-version-file)) == ''
+        env:
+          FILE: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
+        run: |
+          echo "::error::$FILE not found: npm and pnpm need it to set up Node (see STANDARDS.md)"
+          exit 1
+
       - &set-env
         name: Set the environment
         if: inputs.env != ''
@@ -168,6 +177,7 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *check-node-version-file
       - *set-env
       - *setup-pnpm
       - *setup-bun
@@ -198,6 +208,7 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *check-node-version-file
       - *set-env
       - *setup-pnpm
       - *setup-bun
@@ -238,6 +249,7 @@ jobs:
     steps:
       - *checkout
       - *check-package-manager
+      - *check-node-version-file
       - *set-env
       - *setup-pnpm
       - *setup-bun
