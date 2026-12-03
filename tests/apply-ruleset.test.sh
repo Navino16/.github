@@ -27,4 +27,15 @@ bash "$SCRIPT" --dry-run --nope owner/repo >/dev/null 2>&1
 bash "$SCRIPT" --dry-run >/dev/null 2>&1
 [ "$?" -eq 2 ] && pass "missing repository exits 2" || fail "missing repository did not exit 2"
 
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export PATH="$PWD/tests/fake-gh:$PATH" FAKE_GH_LOG="$TMP/log" FAKE_GH_DIR="$TMP"
+echo '[{"id": 7, "name": "Main/Develop"}]' >"$TMP/rulesets.json"
+echo '{"url": "protection"}' >"$TMP/branches_develop_protection.json"
+out="$(bash "$SCRIPT" owner/repo 2>&1)" || fail "apply exits 0: $out"
+grep -q '^PUT rulesets/7 ' "$TMP/log" && pass "existing ruleset updated" || fail "ruleset: $(cat "$TMP/log")"
+grep -qx 'DELETE branches/develop/protection ' "$TMP/log" && pass "classic protection of develop removed" || fail "protection: $(cat "$TMP/log")"
+! grep -q 'branches/main' "$TMP/log" && pass "main without classic protection left alone" || fail "main: $(cat "$TMP/log")"
+grep -qF 'Removed the classic branch protection of develop' <<<"$out" && pass "removal reported" || fail "output: $out"
+
 [ "$failures" -eq 0 ] || { echo "$failures failure(s)"; exit 1; }
