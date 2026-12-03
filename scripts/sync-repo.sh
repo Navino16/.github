@@ -177,11 +177,16 @@ sync_workflows() {
 }
 
 sync_ruleset() {
-  local list id existing="" desired check kept=() extra=() diff_out
+  local list id existing="" desired check kept=() extra=() diff_out branch protected=()
   if ! list="$(gh api "repos/$repo/rulesets" 2>/dev/null)"; then
     echo "  ruleset: unavailable (a private repository needs GitHub Pro)"
     return 0
   fi
+  for branch in main develop; do
+    if gh api "repos/$repo/branches/$branch/protection" >/dev/null 2>&1; then
+      protected+=("$branch")
+    fi
+  done
   id="$(jq -r --arg name "$ruleset_name" '.[] | select(.name == $name) | .id' <<<"$list")"
   if [ -n "$id" ]; then
     existing="$(gh api "repos/$repo/rulesets/$id")"
@@ -203,11 +208,15 @@ sync_ruleset() {
     <(jq -S --argjson want "$desired" "$normalize" <<<"$existing"))"; then
     local IFS=,
     echo "  ruleset: matches${kept[*]:+ (repository checks kept: ${kept[*]})}"
-    return 0
+    unset IFS
+    [ "${#protected[@]}" -gt 0 ] || return 0
   else
     echo "  ruleset: differs"
     sed 's/^/    /' <<<"$diff_out"
   fi
+  for branch in "${protected[@]}"; do
+    echo "  ruleset: classic branch protection on $branch, which the ruleset replaces"
+  done
   if applies ruleset; then
     scripts/apply-ruleset.sh "${extra[@]}" "$repo" | sed 's/^/  ruleset: /'
   fi

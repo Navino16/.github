@@ -19,6 +19,10 @@ on:
         description: Discord role mentioned in the release notification; empty to mention nobody
         type: string
         default: ''
+      release-artifact:
+        description: Artifact of the same run whose files are attached to the release; empty to attach nothing
+        type: string
+        default: ''
     secrets:
       DISCORD_RELEASES_WEBHOOK:
         required: false
@@ -188,11 +192,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download the release files
+        if: inputs.release-artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.release-artifact }}
+          path: ${{ runner.temp }}/release-files
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           body: ${{ steps.changelog.outputs.changelog }}
           generate_release_notes: false
+          files: ${{ inputs.release-artifact != '' && format('{0}/release-files/*', runner.temp) || '' }}
+          fail_on_unmatched_files: ${{ inputs.release-artifact != '' }}
 
   notify-discord:
     name: Discord Release Notification
