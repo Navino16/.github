@@ -49,6 +49,22 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 | `arm64` | `true` | Also build `linux/arm64` on the `ubuntu-24.04-arm` runner; set `false` in a private repository if that runner is not available to it |
 | `release-title` | repository name | Title of the Discord notification |
 | `discord-role-id` | none | Role mentioned in the notification; it is sent only when the `DISCORD_RELEASES_WEBHOOK` secret exists |
+| `release-artifact` | none | Name of an artifact of the same run whose files are attached to the release when it is created, before the notification. See below |
+
+A repository that publishes files with its releases, such as binaries, builds them in a job of its own `build.yml`, uploads them with `actions/upload-artifact`, and passes the artifact's name in `release-artifact`. The call to the kit waits for that job; when the job only runs on tags, the call needs a condition so that it still runs when the job is skipped:
+
+```yaml
+  binaries:
+    if: startsWith(github.ref, 'refs/tags/')
+    # build the files, then actions/upload-artifact with name: binaries
+
+  build:
+    needs: [ci, binaries]
+    if: ${{ !failure() && !cancelled() }}
+    uses: Navino16/.github/.github/workflows/build.yml@1.3.1
+    with:
+      release-artifact: binaries
+```
 
 ## Adopting the kit
 
