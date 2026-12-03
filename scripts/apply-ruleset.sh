@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/apply-ruleset.sh [--dry-run] [--e2e] [--check NAME]... <owner/repo>
-# Creates or updates the repository's ruleset from rulesets/main-develop.json (matched by name).
+# Creates or updates the repository's ruleset from rulesets/main-develop.json (matched by name),
+# then removes any classic branch protection of main and develop, which the ruleset replaces.
 # --check adds a required check of the repository's own GitHub Actions jobs, such as Integration.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,3 +50,11 @@ else
   id="$(gh api -X POST "repos/$repo/rulesets" --input - --jq .id <<<"$ruleset")"
   echo "Created ruleset '$name' ($id) on $repo"
 fi
+
+# A classic protection left in place keeps requiring the checks of the old CI, which no job publishes any more.
+for branch in main develop; do
+  if gh api "repos/$repo/branches/$branch/protection" >/dev/null 2>&1; then
+    gh api -X DELETE "repos/$repo/branches/$branch/protection" >/dev/null
+    echo "Removed the classic branch protection of $branch on $repo"
+  fi
+done
