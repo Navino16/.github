@@ -28,7 +28,7 @@ flowchart LR
 
 ## 3. Renovate
 
-Monday before 6 am, vulnerability alerts at any time, every update waits one day after its release.
+Monday before 6 am, vulnerability alerts at any time, every update waits one day after its release. Releases of this kit are the exception: the `repo-kit` pull request comes at the next Renovate run, without the wait.
 
 ```mermaid
 flowchart LR
