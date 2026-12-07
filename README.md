@@ -91,7 +91,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 - the labels of `labels.json`, missing or with another color or description;
 - the block: `.github/repo-kit.md` against `claude-block.md`, and its import in `CLAUDE.md`;
 - the caller workflows against `templates/workflows/`, leaving aside the kit references Renovate moves;
-- the ruleset and the settings, as `apply-ruleset.sh` and `apply-settings.sh` would change them; required checks beyond the kit's are the repository's own and are kept. A classic branch protection on `main` or `develop` is reported too: `apply-ruleset.sh` removes it.
+- the ruleset and the settings, as `apply-ruleset.sh` and `apply-settings.sh` would change them, keeping the repository's current default branch; required checks beyond the kit's are the repository's own and are kept. A classic branch protection on `main` or `develop` is reported too: `apply-ruleset.sh` removes it.
 
 The block and the workflows are read at the last release tag (`VERSION`), so unreleased changes of `develop` never reach a repository; `--kit-ref worktree` compares with the checkout instead.
 
