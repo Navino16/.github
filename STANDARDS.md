@@ -6,16 +6,18 @@ The target every repository of Navino16 converges to. The kit's Renovate preset,
 
 | Topic | Standard | Accepted exceptions |
 |---|---|---|
-| Runtime | Node 26, pinned by `.nvmrc` | DUST (Bun) |
-| Package manager | npm | DUST (bun), starledger (pnpm) |
+| Runtime | Node 26, pinned by `.nvmrc` | DUST, mycelo, mycelo-spores (Bun) |
+| Package manager | npm | DUST, mycelo, mycelo-spores (bun), starledger (pnpm) |
 | Modules | ESM | — |
 | Lint / format | Biome | — |
-| Tests | Vitest, Playwright for end-to-end | DUST (`bun test`) |
+| Tests | Vitest, Playwright for end-to-end | DUST, mycelo, mycelo-spores (`bun test`) |
 | Running TypeScript | tsx or native type stripping | — |
-| Branches | full git-flow: `release/X.Y.Z`, version bump, merge into `main`, tag `X.Y.Z`, tag merged back into `develop` | — |
-| Tags | `X.Y.Z`, no `v` | — |
+| Branches | full git-flow: `release/X.Y.Z`, version bump, merge into `main`, tag `X.Y.Z`, tag merged back into `develop` | mycelo-spores (`develop` only, each package released on its own with changesets) |
+| Tags | `X.Y.Z`, no `v` | mycelo-spores (`<package>@<semver>`, from changesets) |
 | Commits | a single line, in English | — |
 | Dependencies | Renovate through the kit's preset | — |
+
+An exception is accepted when converging would mean rewriting the code, not out of habit: the Bun repositories rely on Bun's own APIs (`bun:sqlite`, `Bun.serve`, `Bun.build`…). Lint and format have no exception, since Biome runs the same on Bun.
 
 The framework (Next, Fastify…), the ORM (Prisma, Drizzle, TypeORM…) and the kind of application are not part of the standard.
 
