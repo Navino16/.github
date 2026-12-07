@@ -89,11 +89,15 @@
       "automerge": false
     },
     {
-      "description": "Move every reference to this kit (workflows and preset) in one pull request, auto-merged only for a patch release",
+      "description": "Move every reference to this kit (workflows and preset) in one pull request, auto-merged only for a patch release; its releases are the maintainer's own, so they skip the release age and the weekly schedule",
       "matchPackageNames": [
         "Navino16/.github"
       ],
-      "groupName": "repo-kit"
+      "groupName": "repo-kit",
+      "minimumReleaseAge": "0 days",
+      "schedule": [
+        "at any time"
+      ]
     },
     {
       "description": "Majors are never auto-merged; post-it picks them up through the major label",
