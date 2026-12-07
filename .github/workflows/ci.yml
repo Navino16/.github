@@ -22,6 +22,10 @@ on:
       bun-version:
         type: string
         default: latest
+      bun-version-file:
+        description: Bun version file, relative to working-directory, such as .bun-version; when set, it takes precedence over bun-version
+        type: string
+        default: ''
       env:
         description: KEY=VALUE lines set in every job, such as placeholder values the build validates; not for secrets
         type: string
@@ -136,7 +140,8 @@ jobs:
         if: inputs.package-manager == 'bun'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: ${{ inputs.bun-version }}
+          bun-version: ${{ inputs.bun-version-file == '' && inputs.bun-version || '' }}
+          bun-version-file: ${{ inputs.bun-version-file != '' && format('{0}/{1}', inputs.working-directory, inputs.bun-version-file) || '' }}
 
       - &setup-node
         name: Setup Node.js

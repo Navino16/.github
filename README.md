@@ -34,6 +34,7 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 | `ref` | event commit | Ref to check out |
 | `node-version-file` | `.nvmrc` | Required with npm and pnpm: the jobs fail without it. With bun, Node is not set up when the file is missing |
 | `bun-version` | `latest` | |
+| `bun-version-file` | empty | Bun version file, such as `.bun-version`; when set, it takes precedence over `bun-version`, so the version is pinned in one place |
 | `env` | empty | `KEY=VALUE` lines set in every job, such as placeholder values the build validates (`APP_URL`, `AUTH_SECRET`). Not for secrets: the caller's `env:` does not reach a reusable workflow, and these values show in the workflow file |
 | `prepare-script` | empty | Script run after the install in every job, such as `prisma generate`; an empty string skips it |
 | `lint-script`, `typecheck-script`, `build-script`, `test-script` | `lint`, `typecheck`, `build`, `test:coverage` | An empty string skips the step |
