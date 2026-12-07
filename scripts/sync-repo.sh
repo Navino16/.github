@@ -129,7 +129,7 @@ sync_block() {
     fi
   else
     claude_json=""
-    echo "  CLAUDE.md: not in git, add the line $import_line to the local copy"
+    echo "  CLAUDE.md: not in git, check that the local copy imports the block ($import_line or its path from a parent folder)"
   fi
 
   { $drift && applies block; } || return 0
