@@ -247,8 +247,9 @@ for repo in "${repos[@]}"; do
     continue
   fi
   # A subshell on either side of || would run without errexit.
+  # The settings turn on CodeQL, whose check the ruleset requires: they come first.
   set +e
-  (set -e; sync_labels; sync_block; sync_workflows; sync_ruleset; sync_settings)
+  (set -e; sync_labels; sync_block; sync_workflows; sync_settings; sync_ruleset)
   status=$?
   set -e
   [ "$status" -eq 0 ] || { echo "  error: $repo stopped on a failure" >&2; failed=1; }
