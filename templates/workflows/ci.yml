@@ -13,5 +13,5 @@ permissions:
 
 jobs:
   ci:
-    uses: Navino16/.github/.github/workflows/ci.yml@1.5.0
+    uses: Navino16/.github/.github/workflows/ci.yml@1.5.1
     secrets: inherit
