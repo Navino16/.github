@@ -32,10 +32,15 @@ trap 'rm -rf "$TMP"' EXIT
 export PATH="$PWD/tests/fake-gh:$PATH" FAKE_GH_LOG="$TMP/log" FAKE_GH_DIR="$TMP"
 echo '[{"id": 7, "name": "Main/Develop"}]' >"$TMP/rulesets.json"
 echo '{"url": "protection"}' >"$TMP/branches_develop_protection.json"
+echo '{"state": "not-configured"}' >"$TMP/code-scanning_default-setup.json"
 out="$(bash "$SCRIPT" owner/repo 2>&1)" || fail "apply exits 0: $out"
+grep -qF 'CodeQL default setup is not configured' <<<"$out" && pass "CodeQL not configured: warning" || fail "no CodeQL warning: $out"
 grep -q '^PUT rulesets/7 ' "$TMP/log" && pass "existing ruleset updated" || fail "ruleset: $(cat "$TMP/log")"
 grep -qx 'DELETE branches/develop/protection ' "$TMP/log" && pass "classic protection of develop removed" || fail "protection: $(cat "$TMP/log")"
 ! grep -q 'branches/main' "$TMP/log" && pass "main without classic protection left alone" || fail "main: $(cat "$TMP/log")"
 grep -qF 'Removed the classic branch protection of develop' <<<"$out" && pass "removal reported" || fail "output: $out"
+echo '{"state": "configured"}' >"$TMP/code-scanning_default-setup.json"
+out="$(bash "$SCRIPT" owner/repo 2>&1)"
+! grep -qF 'CodeQL' <<<"$out" && pass "CodeQL configured: no warning" || fail "unexpected warning: $out"
 
 [ "$failures" -eq 0 ] || { echo "$failures failure(s)"; exit 1; }
