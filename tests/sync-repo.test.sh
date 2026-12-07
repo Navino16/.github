@@ -125,6 +125,14 @@ has "$out" "ruleset: classic branch protection on main" "classic protection next
 out="$(run "$TMP/legacy" --apply ruleset owner/repo)" || fail "--apply ruleset with a matching ruleset exits 0"
 has "$(written 'DELETE')" "DELETE branches/main/protection" "classic protection removed next to a matching ruleset"
 
+conforming "$TMP/develop-default"
+jq '.default_branch = "develop" | .allow_merge_commit = true' "$TMP/develop-default/repo.json" >"$TMP/r" && mv "$TMP/r" "$TMP/develop-default/repo.json"
+out="$(run "$TMP/develop-default" owner/repo)"
+lacks "$out" "default_branch" "default branch other than main kept in the report"
+has "$out" "allow_merge_commit: true -> false" "other settings still reported"
+run "$TMP/develop-default" --apply settings owner/repo >/dev/null
+lacks "$(written 'PATCH repo')" "default_branch" "--apply settings keeps the default branch"
+
 conforming "$TMP/private"
 rm "$TMP/private/rulesets.json" "$TMP/private/contents_CLAUDE.md.json"
 out="$(run "$TMP/private" owner/repo)"

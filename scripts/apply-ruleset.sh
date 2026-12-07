@@ -43,6 +43,11 @@ if ! existing="$(gh api "repos/$repo/rulesets" 2>&1)"; then
 fi
 id="$(jq -r --arg name "$name" '.[] | select(.name == $name) | .id' <<<"$existing")"
 
+# The ruleset requires the CodeQL check, which only runs once apply-settings.sh has turned on the default setup.
+if [ "$(gh api "repos/$repo/code-scanning/default-setup" --jq .state 2>/dev/null)" != configured ]; then
+  echo "::warning::CodeQL default setup is not configured on $repo: run apply-settings.sh first, or pull requests wait for a CodeQL check that never runs" >&2
+fi
+
 if [ -n "$id" ]; then
   gh api -X PUT "repos/$repo/rulesets/$id" --input - <<<"$ruleset" >/dev/null
   echo "Updated ruleset '$name' ($id) on $repo"
