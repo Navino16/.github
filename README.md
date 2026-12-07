@@ -62,7 +62,7 @@ A repository that publishes files with its releases, such as binaries, builds th
   build:
     needs: [ci, binaries]
     if: ${{ !failure() && !cancelled() }}
-    uses: Navino16/.github/.github/workflows/build.yml@1.4.0
+    uses: Navino16/.github/.github/workflows/build.yml@1.5.0
     with:
       release-artifact: binaries
 ```
@@ -73,7 +73,7 @@ First, from a clone of the kit: `scripts/sync-repo.sh Navino16/<repo>` gives the
 
 Then, in the repository, on a branch from `develop`:
 
-1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.4.0"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
+1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.5.0"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
 2. Copy the workflows of `templates/workflows/` into `.github/workflows/` and remove the ones they replace. Adjust the inputs to the repository (package manager, scripts, `env`, `prepare-script`, `e2e`, `arm64`…). With npm or pnpm, add a `.nvmrc` if the repository has none: the kit's jobs fail without it. Jobs the kit does not cover, such as integration tests against a database or end-to-end tests that are not Playwright, stay as jobs of the repository's own `ci.yml`, next to the call to the kit, and become required checks through `apply-ruleset.sh --check` (step 8). They need the placeholder values of `env` too: `with:` cannot read the `env` context, so the values are repeated, or kept in a repository variable (`env: ${{ vars.CI_ENV }}`), which takes them out of the repository's history. The templates and the block are formatted with Biome and also pass Prettier. A repository without a Docker image skips `build.yml`; a repository whose default branch is not `develop` adapts the branches.
 3. Delete `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md`, unless the repository has a real need of its own: a single template of its own disables every default issue template.
 4. Copy `claude-block.md` to `.github/repo-kit.md`, and in `CLAUDE.md` replace what it covers (git workflow, commit rules) with the line `@.github/repo-kit.md`, which imports it. When `CLAUDE.md` is not in git, add the line to the local copy: `.github/repo-kit.md` is versioned either way.
