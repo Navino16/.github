@@ -223,8 +223,10 @@ sync_ruleset() {
 }
 
 sync_settings() {
-  local out
-  out="$(scripts/apply-settings.sh --dry-run "$repo")"
+  local out branch
+  # The default branch is chosen at the adoption (apply-settings.sh --default-branch): the report keeps it.
+  branch="$(gh api "repos/$repo" --jq .default_branch)"
+  out="$(scripts/apply-settings.sh --dry-run --default-branch "$branch" "$repo")"
   if grep -q 'already matches' <<<"$out"; then
     echo "  settings: match"
     return 0
@@ -232,7 +234,7 @@ sync_settings() {
   echo "  settings: differ"
   tail -n +2 <<<"$out" | sed 's/^/  /'
   if applies settings; then
-    scripts/apply-settings.sh "$repo" | tail -n 1 | sed 's/^/  settings: /'
+    scripts/apply-settings.sh --default-branch "$branch" "$repo" | tail -n 1 | sed 's/^/  settings: /'
   fi
 }
 
