@@ -22,7 +22,7 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 | `claude-block.md` | The shared block of every repository's `CLAUDE.md` |
 | `STANDARDS.md` | The target stack and the convergence rule |
 | `settings/repository.json`, `scripts/apply-settings.sh` | Repository settings shared by every repository (squash-only merges with the pull request title, branch cleanup, Dependabot alerts without Dependabot pull requests, secret scanning, private vulnerability reporting, CodeQL, read-only default token) and the script that applies them |
-| `scripts/sync-repo.sh` | Reports how repositories drift from the kit (block, caller workflows, ruleset, settings) and fixes the parts named with `--apply` |
+| `scripts/sync-repo.sh` | Reports how repositories drift from the kit (block, caller workflows, ruleset, settings), for named repositories or every adopting one (`--all`), and fixes the parts named with `--apply` |
 | `rulesets/main-develop.json`, `scripts/apply-ruleset.sh` | The branch ruleset of every public repository, exported from Varken, and the script that applies it |
 
 ### `ci.yml` inputs
@@ -91,7 +91,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 ## Keeping repositories in sync
 
-`scripts/sync-repo.sh <owner/repo>...`, run after a kit release from any branch, reports for each repository:
+`scripts/sync-repo.sh <owner/repo>...`, run after a kit release from any branch, reports for each repository; `--all` takes every repository of the account that has `.github/repo-kit.md` on `develop` (archived repositories and forks left aside) and lists the others as not adopted, so none is forgotten:
 
 - the labels of `labels.json`, missing or with another color or description;
 - the block: `.github/repo-kit.md` against `claude-block.md`, and its import in `CLAUDE.md`;
@@ -100,7 +100,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 The block and the workflows are read at the last release tag (`VERSION`), so unreleased changes of `develop` never reach a repository; `--kit-ref worktree` compares with the checkout instead.
 
-It writes nothing unless `--apply` names the parts to fix, such as `--apply block,settings`. `labels` runs the same sync as the `Labels` workflow; `block` pushes `fix/repo-kit-X.Y.Z` and opens a pull request to `develop`, which also swaps a block pasted in `CLAUDE.md` for the import; `ruleset` and `settings` run the two scripts. Caller workflows are never rewritten: each repository sets its own inputs in them.
+It writes nothing unless `--apply` names the parts to fix, such as `--apply kit,settings`. `labels` runs the same sync as the `Labels` workflow; `ruleset` and `settings` run the two scripts. `kit` pushes `fix/repo-kit-X.Y.Z` and opens one pull request to `develop` that moves the repository to the release: the block (and a block pasted in `CLAUDE.md` swapped for the import), every reference to the kit in the Renovate config and the workflows, and the caller workflows that are an exact copy of a template at the kit version they reference, replaced by the new template. A caller workflow the repository changed only gets its new references: each repository sets its own inputs in it. With `--apply kit --all`, one command moves every adopting repository after a release; Renovate's `repo-kit` pull request closes by itself once the repository is up to date.
 
 ## Releasing the kit
 
