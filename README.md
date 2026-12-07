@@ -4,7 +4,7 @@ Shared kit of Navino16's personal repositories: one place for the Renovate prese
 
 Being the account's `.github` repository, it also gives its [default community health files](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) (issue forms, pull request template, security policy) to every repository that has none of its own.
 
-Repositories always reference a release tag (`X.Y.Z`) of the kit, never a branch. Renovate moves these references in a single `repo-kit` pull request.
+Repositories always reference a release tag (`X.Y.Z`) of the kit, never a branch. Renovate moves these references in a single `repo-kit` pull request, at its next run after a kit release: the one-day wait and the Monday schedule of the preset do not apply to the kit.
 
 What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle.md).
 
