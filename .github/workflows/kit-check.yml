@@ -54,4 +54,5 @@ jobs:
     with:
       package-manager: bun
       working-directory: tests/fixtures/bun
+      bun-version-file: .bun-version
       codecov: false
