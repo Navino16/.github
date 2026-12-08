@@ -12,8 +12,8 @@ The target every repository of Navino16 converges to. The kit's Renovate preset,
 | Lint / format | Biome | — |
 | Tests | Vitest, Playwright for end-to-end | DUST, mycelo, mycelo-spores (`bun test`) |
 | Running TypeScript | tsx or native type stripping | — |
-| Branches | full git-flow: `release/X.Y.Z`, version bump, merge into `main`, tag `X.Y.Z`, tag merged back into `develop` | mycelo-spores (`develop` only, each package released on its own with changesets), mycelo (`develop` only, `@mycelo/septum` published to npm on its own tags) |
-| Tags | `X.Y.Z`, no `v` | mycelo-spores (`<package>@<semver>`, from changesets), mycelo (`@mycelo/<package>@<semver>`) |
+| Branches | full git-flow: `release/X.Y.Z`, version bump, merge into `main`, tag `X.Y.Z`, tag merged back into `develop` | mycelo-spores (`develop` only, each package released on its own with changesets), mycelo (`develop` only, `@mycelo/septum` published to npm on its own tags), datsite-docker (`master` only, each merge is a deployment, no release) |
+| Tags | `X.Y.Z`, no `v` | mycelo-spores (`<package>@<semver>`, from changesets), mycelo (`@mycelo/<package>@<semver>`), datsite-docker (none) |
 | Commits | a single line, in English | — |
 | Dependencies | Renovate through the kit's preset | — |
 

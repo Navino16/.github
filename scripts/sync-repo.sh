@@ -1,28 +1,30 @@
 #!/usr/bin/env bash
-# Usage: scripts/sync-repo.sh [--dry-run] [--apply labels,block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>...
+# Usage: scripts/sync-repo.sh [--dry-run] [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)
 # Reports how each repository drifts from the kit; nothing is written unless --apply names the part.
 # The block and the caller workflows come from the last release tag (VERSION), whatever the checked out branch.
 # Caller workflows are only reported: each repository sets its own inputs in them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { echo "usage: $0 [--dry-run] [--apply labels,block,ruleset,settings] [--kit-ref REF|worktree] <owner/repo>..." >&2; exit 2; }
+usage() { echo "usage: $0 [--dry-run] [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)" >&2; exit 2; }
 
 apply=""
 kit_ref="$(cat VERSION)"
+all=false
 repos=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) shift ;;
+    --all) all=true; shift ;;
     --apply) [ "$#" -ge 2 ] || usage; apply="$2"; shift 2 ;;
     --kit-ref) [ "$#" -ge 2 ] || usage; kit_ref="$2"; shift 2 ;;
     -*) usage ;;
     *) repos+=("$1"); shift ;;
   esac
 done
-[ "${#repos[@]}" -gt 0 ] || usage
+{ $all && [ "${#repos[@]}" -eq 0 ]; } || { ! $all && [ "${#repos[@]}" -gt 0 ]; } || usage
 for part in ${apply//,/ }; do
-  case "$part" in labels | block | ruleset | settings) ;; *) usage ;; esac
+  case "$part" in labels | kit | ruleset | settings) ;; *) usage ;; esac
 done
 applies() { [[ ",$apply," == *",$1,"* ]]; }
 
@@ -59,10 +61,16 @@ def checks: if .type == "required_status_checks" then .parameters.required_statu
    | {type, parameters: (if $keep == null then .parameters
        else ((.parameters // {}) | with_entries(select(.key as $k | $keep | has($k)))) end)}] | sort_by(.type))}'
 
-contents() { gh api "repos/$repo/contents/$1?ref=develop" 2>/dev/null; }
+# The branch the kit is read from and pull requests go to: develop under git-flow, the default branch otherwise
+# (a repository listed in STANDARDS.md without develop, such as datsite-docker on master).
+base_branch() {
+  if gh api "repos/$1/git/ref/heads/develop" >/dev/null 2>&1; then echo develop; else gh api "repos/$1" --jq .default_branch 2>/dev/null; fi
+}
+base=develop
+contents() { gh api "repos/$repo/contents/$1?ref=$base" 2>/dev/null; }
 decode() { jq -r .content | base64 -d; }
 
-put_file() { # branch, path, content, message, sha of the file on develop or empty
+put_file() { # branch, path, content, message, sha of the file on the base branch or empty
   jq -n --arg branch "$1" --arg content "$(printf '%s\n' "$3" | base64 -w0)" --arg message "$4" --arg sha "$5" \
     '{branch: $branch, content: $content, message: $message} + (if $sha != "" then {sha: $sha} else {} end)' \
     | gh api -X PUT "repos/$repo/contents/$2" --input - >/dev/null
@@ -93,9 +101,16 @@ sync_labels() {
   rm -f "$kit_labels"
 }
 
+# Set by sync_block for sync_kit: the block file and the CLAUDE.md to write, if any.
+block_json=""
+claude_json=""
+new_claude=""
+
 sync_block() {
-  local block_json="" claude_json="" current="" claude="" new_claude="" drift=false
-  local kit_block
+  local current="" claude="" kit_block
+  block_json=""
+  claude_json=""
+  new_claude=""
   kit_block="$(kit_file claude-block.md)"
   if block_json="$(contents "$block_path")"; then
     current="$(decode <<<"$block_json")"
@@ -103,12 +118,10 @@ sync_block() {
       echo "  block: up to date ($version)"
     else
       echo "  block: $(grep -oE 'repo-kit:start [^ ]+' <<<"$current" | cut -d' ' -f2 || echo unknown) -> $version"
-      drift=true
     fi
   else
     block_json=""
     echo "  block: $block_path missing"
-    drift=true
   fi
 
   if claude_json="$(contents CLAUDE.md)"; then
@@ -117,7 +130,6 @@ sync_block() {
       echo "  CLAUDE.md: imports $block_path"
     else
       echo "  CLAUDE.md: does not import $block_path"
-      drift=true
       if grep -q '<!-- repo-kit:start' <<<"$claude"; then
         new_claude="$(awk -v line="$import_line" '
           /<!-- repo-kit:start/ { print line; skip = 1; next }
@@ -132,26 +144,6 @@ sync_block() {
     echo "  CLAUDE.md: not in git, check that the local copy imports the block ($import_line or its path from a parent folder)"
   fi
 
-  { $drift && applies block; } || return 0
-  local branch="fix/repo-kit-$version" base
-  base="$(gh api "repos/$repo/git/ref/heads/develop" | jq -r .object.sha)"
-  if ! jq -n --arg ref "refs/heads/$branch" --arg sha "$base" '{ref: $ref, sha: $sha}' \
-    | gh api -X POST "repos/$repo/git/refs" --input - >/dev/null 2>&1; then
-    echo "  block: cannot create $branch (it may already exist), nothing pushed"
-    return 0
-  fi
-  if [ "$current" != "$kit_block" ]; then
-    put_file "$branch" "$block_path" "$kit_block" "Update the shared kit block to $version" \
-      "$(jq -r '.sha // empty' <<<"$block_json")"
-  fi
-  if [ -n "$new_claude" ]; then
-    put_file "$branch" CLAUDE.md "$new_claude" "Import the shared kit block in CLAUDE.md" "$(jq -r .sha <<<"$claude_json")"
-  fi
-  local url
-  url="$(jq -n --arg head "$branch" --arg version "$version" '{title: "Update the shared kit block to \($version)", head: $head, base: "develop",
-      body: "Generated by `scripts/sync-repo.sh` of Navino16/.github: `.github/repo-kit.md` is a copy of the kit block at \($version), imported by `CLAUDE.md`."}' \
-    | gh api -X POST "repos/$repo/pulls" --input - | jq -r '.html_url // empty')"
-  echo "  block: pull request opened ${url}"
 }
 
 sync_workflows() {
@@ -174,6 +166,68 @@ sync_workflows() {
       echo "  workflows/$name: missing"
     fi
   done
+}
+
+# Every reference to the kit (workflows, Renovate preset) moved to $version.
+kit_refs() {
+  sed -E "s#(Navino16/\.github[^@[:space:]\"]*)@[0-9]+\.[0-9]+\.[0-9]+#\1@$version#g; s#(github>Navino16/\.github)\#[0-9]+\.[0-9]+\.[0-9]+#\1\#$version#g"
+}
+
+# One pull request with the block, the import and every kit reference at $version. A workflow that is an exact
+# copy of a template at the kit version it references becomes the new template; the others only get new references.
+sync_kit() {
+  applies kit || return 0
+  local paths=() shas=() path json current new name old dir
+  dir="$(mktemp -d)"
+  add() { paths+=("$1"); printf '%s' "$2" >"$dir/${#paths[@]}"; shas+=("$3"); }
+
+  new="$(kit_file claude-block.md)"
+  current=""
+  [ -z "$block_json" ] || current="$(decode <<<"$block_json")"
+  [ "$current" = "$new" ] || add "$block_path" "$new" "$([ -z "$block_json" ] || jq -r .sha <<<"$block_json")"
+  [ -z "$new_claude" ] || add CLAUDE.md "$new_claude" "$(jq -r .sha <<<"$claude_json")"
+
+  for path in renovate.json renovate.json5 .github/renovate.json .github/renovate.json5; do
+    json="$(contents "$path")" || continue
+    current="$(decode <<<"$json")"
+    new="$(kit_refs <<<"$current")"
+    [ "$current" = "$new" ] || add "$path" "$new" "$(jq -r .sha <<<"$json")"
+  done
+
+  for name in $(contents .github/workflows | jq -r '.[].name | select(test("\\.ya?ml$"))' || true); do
+    path=".github/workflows/$name"
+    json="$(contents "$path")" || continue
+    current="$(decode <<<"$json")"
+    new="$(kit_refs <<<"$current")"
+    old="$(grep -oE 'Navino16/\.github[^@[:space:]]*@[0-9]+\.[0-9]+\.[0-9]+' <<<"$current" | sed 's/.*@//' | sort -u || true)"
+    if [ -n "$old" ] && [ "$(wc -l <<<"$old")" -eq 1 ] && [ "$(git show "$old:templates/workflows/$name" 2>/dev/null)" = "$current" ]; then
+      new="$(kit_file "templates/workflows/$name")"
+    fi
+    [ "$current" = "$new" ] || add "$path" "$new" "$(jq -r .sha <<<"$json")"
+  done
+
+  if [ "${#paths[@]}" -eq 0 ]; then
+    echo "  kit: up to date, no pull request"
+    rm -rf "$dir"
+    return 0
+  fi
+  local branch="fix/repo-kit-$version" base_sha i url
+  base_sha="$(gh api "repos/$repo/git/ref/heads/$base" | jq -r .object.sha)"
+  if ! jq -n --arg ref "refs/heads/$branch" --arg sha "$base_sha" '{ref: $ref, sha: $sha}' \
+    | gh api -X POST "repos/$repo/git/refs" --input - >/dev/null 2>&1; then
+    echo "  kit: cannot create $branch (it may already exist), nothing pushed"
+    rm -rf "$dir"
+    return 0
+  fi
+  for i in "${!paths[@]}"; do
+    put_file "$branch" "${paths[$i]}" "$(cat "$dir/$((i + 1))")" "Move ${paths[$i]} to the Navino16/.github kit $version" "${shas[$i]}"
+  done
+  rm -rf "$dir"
+  url="$(jq -n --arg head "$branch" --arg base "$base" --arg version "$version" --arg files "$(printf -- '- `%s`\n' "${paths[@]}")" \
+    '{title: "ci: move to the Navino16/.github kit \($version)", head: $head, base: $base,
+      body: "Generated by `scripts/sync-repo.sh` of Navino16/.github: moves the shared block, its import and every reference to the kit to \($version).\n\n\($files)"}' \
+    | gh api -X POST "repos/$repo/pulls" --input - | jq -r '.html_url // empty')"
+  echo "  kit: pull request opened ${url} (${#paths[@]} files)"
 }
 
 sync_ruleset() {
@@ -238,18 +292,33 @@ sync_settings() {
   fi
 }
 
+if $all; then
+  adopted=()
+  others=()
+  while IFS= read -r candidate; do
+    base="$(base_branch "$candidate" || true)"
+    if repo="$candidate" contents "$block_path" >/dev/null; then adopted+=("$candidate"); else others+=("$candidate"); fi
+  done < <(gh api --paginate "user/repos?affiliation=owner&per_page=100" \
+    | jq -r '.[] | select((.archived or .fork) | not) | select(.name != ".github") | .full_name' | sort)
+  echo "Repositories with $block_path: ${#adopted[@]}"
+  [ "${#others[@]}" -eq 0 ] || echo "Not adopted: ${others[*]}"
+  repos=("${adopted[@]}")
+fi
+
 failed=0
 for repo in "${repos[@]}"; do
   echo "== $repo"
-  if ! gh api "repos/$repo/git/ref/heads/develop" >/dev/null 2>&1; then
-    echo "  error: no develop branch" >&2
+  base="$(base_branch "$repo" || true)"
+  if [ -z "$base" ]; then
+    echo "  error: cannot read the repository" >&2
     failed=1
     continue
   fi
+  [ "$base" = develop ] || echo "  base: $base (no develop branch)"
   # A subshell on either side of || would run without errexit.
   # The settings turn on CodeQL, whose check the ruleset requires: they come first.
   set +e
-  (set -e; sync_labels; sync_block; sync_workflows; sync_settings; sync_ruleset)
+  (set -e; sync_labels; sync_block; sync_workflows; sync_kit; sync_settings; sync_ruleset)
   status=$?
   set -e
   [ "$status" -eq 0 ] || { echo "  error: $repo stopped on a failure" >&2; failed=1; }

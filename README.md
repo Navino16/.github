@@ -12,7 +12,7 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 
 | Path | What it is |
 |---|---|
-| `default.json` | Renovate preset: one-day minimum release age, patch, digest and pin updates grouped and auto-merged, minors grouped in one pull request to review, majors labelled `major`, vulnerability alerts at any time, dependency dashboard |
+| `default.json` | Renovate preset: one-day minimum release age, patch, digest and pin updates grouped and auto-merged, minors grouped in one pull request to review, majors labelled `major`, vulnerability alerts at any time, dependency dashboard; updates without a release date (ghcr.io, quay.io) skip the release age but are never auto-merged, their patches grouped in `unaged-dependencies` |
 | `.github/workflows/ci.yml` | Reusable CI: Lint, Build (build + type-check), Test (with Codecov), optional E2E (Playwright), for npm, pnpm or bun |
 | `.github/workflows/build.yml` | Reusable build: multi-platform Docker image on ghcr.io, GitHub release with a changelog on tags, Discord notification |
 | `.github/workflows/close-issues.yml` | Reusable workflow closing the issues a pull request references with a closing keyword (`Fixes #12`) when it merges into `develop`: GitHub only does it for the default branch. Bot pull requests, pull request numbers and closed issues are skipped |
@@ -22,7 +22,7 @@ What runs and when in an adopting repository: [docs/lifecycle.md](docs/lifecycle
 | `claude-block.md` | The shared block of every repository's `CLAUDE.md` |
 | `STANDARDS.md` | The target stack and the convergence rule |
 | `settings/repository.json`, `scripts/apply-settings.sh` | Repository settings shared by every repository (squash-only merges with the pull request title, branch cleanup, Dependabot alerts without Dependabot pull requests, secret scanning, private vulnerability reporting, CodeQL, read-only default token) and the script that applies them |
-| `scripts/sync-repo.sh` | Reports how repositories drift from the kit (block, caller workflows, ruleset, settings) and fixes the parts named with `--apply` |
+| `scripts/sync-repo.sh` | Reports how repositories drift from the kit (block, caller workflows, ruleset, settings), for named repositories or every adopting one (`--all`), and fixes the parts named with `--apply` |
 | `rulesets/main-develop.json`, `scripts/apply-ruleset.sh` | The branch ruleset of every public repository, exported from Varken, and the script that applies it |
 
 ### `ci.yml` inputs
@@ -62,7 +62,7 @@ A repository that publishes files with its releases, such as binaries, builds th
   build:
     needs: [ci, binaries]
     if: ${{ !failure() && !cancelled() }}
-    uses: Navino16/.github/.github/workflows/build.yml@1.5.2
+    uses: Navino16/.github/.github/workflows/build.yml@1.6.0
     with:
       release-artifact: binaries
 ```
@@ -73,7 +73,7 @@ First, from a clone of the kit: `scripts/sync-repo.sh Navino16/<repo>` gives the
 
 Then, in the repository, on a branch from `develop`:
 
-1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.5.2"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
+1. `renovate.json` (or `.github/renovate.json`): `"extends": ["github>Navino16/.github#1.6.0"]`, followed only by the rules specific to the repository. Drop `.github/dependabot.yml` if any (keep Dependabot *alerts* enabled: Renovate reads them). Renovate [only reads its configuration from the default branch](https://docs.renovatebot.com/configuration-options/): when it is `main`, the preset applies from the repository's next release, so plan one soon after the adoption.
 2. Copy the workflows of `templates/workflows/` into `.github/workflows/` and remove the ones they replace. Adjust the inputs to the repository (package manager, scripts, `env`, `prepare-script`, `e2e`, `arm64`…), and give `scheduled.yml` the same inputs as `ci.yml`: it calls the same CI. With npm or pnpm, add a `.nvmrc` if the repository has none: the kit's jobs fail without it. Jobs the kit does not cover, such as integration tests against a database or end-to-end tests that are not Playwright, stay as jobs of the repository's own `ci.yml`, next to the call to the kit, and become required checks through `apply-ruleset.sh --check` (step 8). They need the placeholder values of `env` too: `with:` cannot read the `env` context, so the values are repeated, or kept in a repository variable (`env: ${{ vars.CI_ENV }}`), which takes them out of the repository's history. The templates and the block are formatted with Biome and also pass Prettier. A repository without a Docker image skips `build.yml`; a repository whose default branch is not `develop` adapts the branches.
 3. Delete `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md`, unless the repository has a real need of its own: a single template of its own disables every default issue template.
 4. Copy `claude-block.md` to `.github/repo-kit.md`, and in `CLAUDE.md` replace what it covers (git workflow, commit rules) with the line `@.github/repo-kit.md`, which imports it. When `CLAUDE.md` is not in git, add the line to the local copy: `.github/repo-kit.md` is versioned either way.
@@ -91,7 +91,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 ## Keeping repositories in sync
 
-`scripts/sync-repo.sh <owner/repo>...`, run after a kit release from any branch, reports for each repository:
+`scripts/sync-repo.sh <owner/repo>...`, run after a kit release from any branch, reports for each repository; `--all` takes every repository of the account that has `.github/repo-kit.md` on `develop` (on its default branch when it has no `develop`, such as datsite-docker) (archived repositories and forks left aside) and lists the others as not adopted, so none is forgotten:
 
 - the labels of `labels.json`, missing or with another color or description;
 - the block: `.github/repo-kit.md` against `claude-block.md`, and its import in `CLAUDE.md`;
@@ -100,7 +100,7 @@ The Renovate bypass of the ruleset must be `always` (not `pull_request`), and th
 
 The block and the workflows are read at the last release tag (`VERSION`), so unreleased changes of `develop` never reach a repository; `--kit-ref worktree` compares with the checkout instead.
 
-It writes nothing unless `--apply` names the parts to fix, such as `--apply block,settings`. `labels` runs the same sync as the `Labels` workflow; `block` pushes `fix/repo-kit-X.Y.Z` and opens a pull request to `develop`, which also swaps a block pasted in `CLAUDE.md` for the import; `ruleset` and `settings` run the two scripts. Caller workflows are never rewritten: each repository sets its own inputs in them.
+It writes nothing unless `--apply` names the parts to fix, such as `--apply kit,settings`. `labels` runs the same sync as the `Labels` workflow; `ruleset` and `settings` run the two scripts. `kit` pushes `fix/repo-kit-X.Y.Z` and opens one pull request to `develop`, or to the default branch of a repository without `develop`, that moves the repository to the release: the block (and a block pasted in `CLAUDE.md` swapped for the import), every reference to the kit in the Renovate config and the workflows, and the caller workflows that are an exact copy of a template at the kit version they reference, replaced by the new template. A caller workflow the repository changed only gets its new references: each repository sets its own inputs in it. With `--apply kit --all`, one command moves every adopting repository after a release; Renovate's `repo-kit` pull request closes by itself once the repository is up to date.
 
 ## Releasing the kit
 
