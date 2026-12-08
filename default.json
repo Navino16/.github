@@ -111,6 +111,9 @@
     },
     {
       "description": "Registries without release dates (ghcr.io, quay.io) cannot be aged: their releases skip the release age, but are never auto-merged. Digest updates never carry the date, so they keep Renovate's default",
+      "matchPackageNames": [
+        "!Navino16/.github"
+      ],
       "matchUpdateTypes": [
         "major",
         "minor",
@@ -124,6 +127,9 @@
     },
     {
       "description": "Their patches wait for a review in their own group, so they do not hold back the auto-merged groups",
+      "matchPackageNames": [
+        "!Navino16/.github"
+      ],
       "matchUpdateTypes": [
         "patch"
       ],
