@@ -211,6 +211,15 @@ sync_kit() {
     rm -rf "$dir"
     return 0
   fi
+  # GitHub refuses a change to a workflow from a token without the workflow scope (HTTP 404).
+  local scopes
+  if printf '%s\n' "${paths[@]}" | grep -q '^\.github/workflows/' \
+    && scopes="$(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: //p')" && [ -n "$scopes" ] \
+    && ! grep -qw workflow <<<"${scopes//,/ }"; then
+    echo "  kit: the gh token lacks the workflow scope, nothing pushed; run: gh auth refresh -h github.com -s workflow" >&2
+    rm -rf "$dir"
+    return 1
+  fi
   local branch="fix/repo-kit-$version" base_sha i url
   base_sha="$(gh api "repos/$repo/git/ref/heads/$base" | jq -r .object.sha)"
   if ! jq -n --arg ref "refs/heads/$branch" --arg sha "$base_sha" '{ref: $ref, sha: $sha}' \
