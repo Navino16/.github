@@ -28,7 +28,7 @@ flowchart LR
 
 ## 3. Renovate
 
-Monday before 6 am, vulnerability alerts at any time, every update waits one day after its release. Releases of this kit are the exception: the `repo-kit` pull request comes at the next Renovate run, without the wait.
+Monday before 6 am, vulnerability alerts at any time, every update waits one day after its release. Releases of this kit are the exception: the `repo-kit` pull request comes at the next Renovate run, without the wait. Registries that publish no release date (ghcr.io, quay.io) cannot be aged: their updates skip the wait but are never auto-merged, and their patches wait for a review in one `unaged-dependencies` pull request.
 
 ```mermaid
 flowchart LR
