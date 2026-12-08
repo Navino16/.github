@@ -108,6 +108,29 @@
         "major"
       ],
       "automerge": false
+    },
+    {
+      "description": "Registries without release dates (ghcr.io, quay.io) cannot be aged: their releases skip the release age, but are never auto-merged. Digest updates never carry the date, so they keep Renovate's default",
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "matchJsonata": [
+        "$not($exists(releaseTimestamp))"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false
+    },
+    {
+      "description": "Their patches wait for a review in their own group, so they do not hold back the auto-merged groups",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "matchJsonata": [
+        "$not($exists(releaseTimestamp))"
+      ],
+      "groupName": "unaged-dependencies"
     }
   ]
 }
