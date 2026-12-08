@@ -169,7 +169,7 @@ conforming "$TMP/all/owner_a"
 conforming "$TMP/all/owner_b"
 rm "$TMP/all/owner_b/contents_.github_repo-kit.md.json"
 out="$(run "$TMP/all" --all)" || fail "--all exits 0: $out"
-has "$out" "Repositories with .github/repo-kit.md on develop: 1" "--all counts the adopted repositories"
+has "$out" "Repositories with .github/repo-kit.md: 1" "--all counts the adopted repositories"
 has "$out" "Not adopted: owner/b" "--all lists the others"
 has "$out" "== owner/a" "--all reports the adopted repository"
 lacks "$out" "== owner/b" "--all skips a repository without the block"
@@ -178,9 +178,18 @@ lacks "$out" "owner/f" "--all skips forks"
 run "$TMP/all" --all owner/a >/dev/null
 [ "$?" -eq 2 ] && pass "--all with a repository exits 2" || fail "--all with a repository did not exit 2"
 
+conforming "$TMP/master"
+mv "$TMP/master/git_ref_heads_develop.json" "$TMP/master/git_ref_heads_master.json"
+jq '.default_branch = "master"' "$TMP/master/repo.json" >"$TMP/r" && mv "$TMP/r" "$TMP/master/repo.json"
+serve "$TMP/master" .github/repo-kit.md "$TMP/old-block.md"
+out="$(run "$TMP/master" --apply kit owner/repo)" || fail "repository without develop exits 0: $out"
+has "$out" "base: master (no develop branch)" "default branch used without develop"
+has "$(written 'POST git/refs')" '"sha":"develop-sha"' "kit branch created from the default branch"
+has "$(written 'POST pulls')" '"base":"master"' "kit pull request to the default branch"
+
 mkdir -p "$TMP/nodevelop"
 out="$(run "$TMP/nodevelop" owner/repo)"
-[ "$?" -eq 1 ] && pass "no develop branch exits 1" || fail "no develop branch: $out"
+[ "$?" -eq 1 ] && pass "unreadable repository exits 1" || fail "unreadable repository: $out"
 
 for args in "" "--nope owner/repo" "--apply workflows owner/repo" "--apply"; do
   run "$TMP/ok" $args >/dev/null
