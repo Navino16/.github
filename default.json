@@ -11,10 +11,12 @@
   "labels": [
     "dependencies"
   ],
+  "timezone": "Europe/Paris",
   "schedule": [
     "before 6am on monday"
   ],
   "minimumReleaseAge": "1 day",
+  "separateMinorPatch": true,
   "platformAutomerge": false,
   "automergeStrategy": "squash",
   "automergeSchedule": [
@@ -26,6 +28,25 @@
     ],
     "addLabels": [
       "security"
+    ]
+  },
+  "hostRules": [
+    {
+      "hostType": "docker",
+      "matchHost": "docker.io",
+      "username": "navino16",
+      "password": "{{ secrets.DOCKER_HUB_TOKEN }}"
+    },
+    {
+      "hostType": "docker",
+      "matchHost": "ghcr.io",
+      "username": "navino16",
+      "password": "{{ secrets.GHCR_TOKEN }}"
+    }
+  ],
+  "docker-compose": {
+    "managerFilePatterns": [
+      "/(^|/)[^/]+-compose\\.ya?ml$/"
     ]
   },
   "packageRules": [
