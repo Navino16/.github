@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: scripts/sync-repo.sh [--dry-run] [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)
-# Reports how each repository drifts from the kit; nothing is written unless --apply names the part.
+# Reports how each repository drifts from the kit; nothing is written unless --apply names the part and --dry-run is absent.
 # The block and the caller workflows come from the last release tag (VERSION), whatever the checked out branch.
 # Caller workflows are only reported: each repository sets its own inputs in them.
 set -euo pipefail
@@ -9,12 +9,13 @@ cd "$(dirname "$0")/.."
 usage() { echo "usage: $0 [--dry-run] [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)" >&2; exit 2; }
 
 apply=""
+dry_run=false
 kit_ref="$(cat VERSION)"
 all=false
 repos=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --dry-run) shift ;;
+    --dry-run) dry_run=true; shift ;;
     --all) all=true; shift ;;
     --apply) [ "$#" -ge 2 ] || usage; apply="$2"; shift 2 ;;
     --kit-ref) [ "$#" -ge 2 ] || usage; kit_ref="$2"; shift 2 ;;
@@ -27,6 +28,8 @@ for part in ${apply//,/ }; do
   case "$part" in labels | kit | ruleset | settings) ;; *) usage ;; esac
 done
 applies() { [[ ",$apply," == *",$1,"* ]]; }
+# Under --dry-run, an applied part only says what it would do.
+would() { $dry_run && echo "  $1: would $2 (--dry-run)"; }
 
 version="$(cat VERSION)"
 block_path=.github/repo-kit.md
@@ -93,7 +96,7 @@ sync_labels() {
   else
     echo "  labels: differ"
     sed 's/^/    /' <<<"$missing"
-    if applies labels; then
+    if applies labels && ! would labels sync; then
       actions/sync-labels/sync-labels.sh "$kit_labels" "$repo" >/dev/null
       echo "  labels: synced"
     fi
@@ -211,6 +214,11 @@ sync_kit() {
     rm -rf "$dir"
     return 0
   fi
+  if would kit "open a pull request with ${#paths[@]} files"; then
+    printf '    %s\n' "${paths[@]}"
+    rm -rf "$dir"
+    return 0
+  fi
   # GitHub refuses a change to a workflow from a token without the workflow scope (HTTP 404).
   local scopes
   if printf '%s\n' "${paths[@]}" | grep -q '^\.github/workflows/' \
@@ -280,7 +288,7 @@ sync_ruleset() {
   for branch in "${protected[@]}"; do
     echo "  ruleset: classic branch protection on $branch, which the ruleset replaces"
   done
-  if applies ruleset; then
+  if applies ruleset && ! would ruleset apply; then
     scripts/apply-ruleset.sh "${extra[@]}" "$repo" | sed 's/^/  ruleset: /'
   fi
 }
@@ -296,7 +304,7 @@ sync_settings() {
   fi
   echo "  settings: differ"
   tail -n +2 <<<"$out" | sed 's/^/  /'
-  if applies settings; then
+  if applies settings && ! would settings apply; then
     scripts/apply-settings.sh --default-branch "$branch" "$repo" | tail -n 1 | sed 's/^/  settings: /'
   fi
 }
