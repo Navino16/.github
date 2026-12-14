@@ -4,10 +4,10 @@ This repository is the shared kit of Navino16's personal repositories (see `READ
 
 ## Commands
 
-- `scripts/check.sh`: every check (Renovate configs, label sync and repository sync tests, Biome format of the templates and the block, actionlint on workflows and templates, labels of the issue forms, version references). Needs Docker and Node; `kit-check.yml` runs it on pull requests, along with `ci.yml` on the npm, pnpm and bun fixtures of `tests/fixtures/`.
+- `scripts/check.sh`: every check (Renovate configs, label sync, repository sync and close-issues script tests, Biome format of the templates and the block, actionlint on workflows and templates, labels of the issue forms, version references). Needs Docker and Node; `kit-check.yml` runs it on pull requests, along with `ci.yml` on the npm, pnpm and bun fixtures of `tests/fixtures/`.
 - `scripts/apply-settings.sh [--dry-run] [--default-branch NAME] <owner/repo>`: aligns a repository's settings on `settings/repository.json`; `tests/fake-gh/gh` stands in for `gh` in its tests.
 - `scripts/apply-ruleset.sh [--dry-run] [--e2e] [--check NAME]... <owner/repo>`: creates or updates a repository's `Main/Develop` ruleset from `rulesets/main-develop.json`.
-- `scripts/sync-repo.sh [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)`: reports how repositories drift from the last kit release, for named repositories or every one holding `.github/repo-kit.md`, and fixes only the parts named with `--apply` (`kit`: one pull request with the block and every kit reference).
+- `scripts/sync-repo.sh [--dry-run] [--apply labels,kit,ruleset,settings] [--kit-ref REF|worktree] (--all | <owner/repo>...)`: reports how repositories drift from the last kit release, for named repositories or every one holding `.github/repo-kit.md`, and fixes only the parts named with `--apply` (`kit`: one pull request with the block and every kit reference); `--dry-run` says what `--apply` would do without writing.
 - `scripts/set-version.sh X.Y.Z`: moves `VERSION`, the block markers and every `@X.Y.Z` / `#X.Y.Z` reference of the README and the templates.
 
 ## Rules
@@ -17,7 +17,7 @@ This repository is the shared kit of Navino16's personal repositories (see `READ
 - `claude-block.md` and the block below must stay identical; `scripts/check.sh` enforces it.
 - Release process: see "Releasing the kit" in `README.md`. Plans live in `docs/plans/`.
 
-<!-- repo-kit:start 1.7.1 -->
+<!-- repo-kit:start 1.7.2 -->
 
 ## Shared conventions (Navino16/.github)
 

@@ -73,6 +73,13 @@ for flags in "" "--dry-run"; do
   out="$(run "$TMP/drift" $flags owner/repo)"
   [ ! -s "$FAKE_GH_LOG" ] && pass "report only${flags:+ with $flags}: no write" || fail "report wrote: $(cat "$FAKE_GH_LOG")"
 done
+out="$(run "$TMP/drift" --dry-run --apply labels,kit,ruleset,settings owner/repo)" || fail "--dry-run --apply exits 0"
+[ ! -s "$FAKE_GH_LOG" ] && pass "--dry-run --apply: no write" || fail "--dry-run --apply wrote: $(cat "$FAKE_GH_LOG")"
+has "$out" "labels: would sync (--dry-run)" "labels not synced under --dry-run"
+has "$out" "kit: would open a pull request with 5 files (--dry-run)" "kit pull request not opened under --dry-run"
+has "$out" "    .github/repo-kit.md" "files of the kit pull request listed under --dry-run"
+has "$out" "settings: would apply (--dry-run)" "settings not applied under --dry-run"
+has "$out" "ruleset: would apply (--dry-run)" "ruleset not applied under --dry-run"
 has "$out" "block: 1.0.0 -> $(cat VERSION)" "outdated block"
 has "$out" "CLAUDE.md: does not import" "missing import"
 has "$out" "workflows/ci.yml: matches the template (references the kit at 0.9.0)" "kit reference left to Renovate"

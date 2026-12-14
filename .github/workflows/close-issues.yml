@@ -27,7 +27,16 @@ jobs:
               return;
             }
             for (const issue_number of ids) {
-              const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number });
+              let issue;
+              try {
+                ({ data: issue } = await github.rest.issues.get({ ...context.repo, issue_number }));
+              } catch (error) {
+                // In a private repository, reading a pull request through the issues API needs
+                // pull-requests: read, which callers do not grant: a 403 here means a pull request.
+                if (error.status !== 403) throw error;
+                core.info(`#${issue_number} is a pull request, skipped`);
+                continue;
+              }
               if (issue.pull_request) {
                 core.info(`#${issue_number} is a pull request, skipped`);
                 continue;
