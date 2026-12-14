@@ -26,6 +26,9 @@ tests/apply-ruleset.test.sh
 step "Repository sync"
 tests/sync-repo.test.sh
 
+step "Close linked issues"
+node tests/close-issues.test.mjs
+
 step "Format of the files repositories copy (Biome)"
 npx --yes "@biomejs/biome@${BIOME_VERSION}" format templates/workflows claude-block.md
 
